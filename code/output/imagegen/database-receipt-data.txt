@@ -1,0 +1,37 @@
+RESULT
+sku_count=15 | 
+RESULT
+id=1 | name=Công ty CP Sữa Việt Nam (Vinamilk) | 
+id=2 | name=Công ty CP Hàng tiêu dùng Masan | 
+id=3 | name=Công ty TNHH Nước Giải Khát Suntory PepsiCo | 
+id=4 | name=DELL | 
+RESULT
+id=1 | code=MAIN | name=Kho cửa hàng | 
+id=2 | code=KHO-TONG | name=Kho Tổng Thủ Đức | 
+id=3 | code=CH-Q7 | name=Cửa hàng Market Chain Quận 7 | 
+RESULT
+code=8934673100113 | name=Sữa tươi tiệt trùng Vinamilk 100% | variant=Lốc 4 hộp 180ml | unit=lốc | unit_price=32000.00 | 
+code=8935049501503 | name=Nước ngọt Coca-Cola | variant=Lon 320ml | unit=lon | unit_price=10500.00 | 
+code=8935001711049 | name=Nước khoáng LaVie | variant=Chai 500ml | unit=chai | unit_price=6000.00 | 
+code=8934588233074 | name=Trà Ô Long Tea+ Plus | variant=Chai 450ml | unit=chai | unit_price=11000.00 | 
+code=8934563138165 | name=Mì Hảo Hảo tôm chua cay | variant=Gói 75g | unit=gói | unit_price=4500.00 | 
+code=8934707022183 | name=Dầu ăn thực vật Neptune Light | variant=Chai 1 lít | unit=chai | unit_price=56000.00 | 
+code=8936017362052 | name=Nước mắm Nam Ngư Đệ Nhị | variant=Chai 900ml | unit=chai | unit_price=42000.00 | 
+code=8938505071015 | name=Gạo ST25 Ông Cua | variant=Túi 5kg | unit=túi | unit_price=175000.00 | 
+code=8934680021111 | name=Bánh quy Oreo Vani | variant=Gói 119.6g | unit=gói | unit_price=17500.00 | 
+code=8936079121415 | name=Snack khoai tây Lay's Classic | variant=Gói 52g | unit=gói | unit_price=12000.00 | 
+code=8934868133056 | name=Nước rửa chén Sunlight Chanh | variant=Túi 750g | unit=túi | unit_price=28000.00 | 
+code=8935012501110 | name=Khăn giấy lụa Pulppy | variant=Hộp 180 tờ | unit=hộp | unit_price=22000.00 | 
+code=21212222 | name=Khoai lang | variant=Bao khoai 5kg | unit=Bao | unit_price=80000.00 | 
+code=88888888 | name=Laptop DELL | variant=Máy tính DELL H510 | unit=thiết bị | unit_price=7800000.00 | 
+RESULT
+id=10 | supplier=Công ty CP Sữa Việt Nam (Vinamilk) | total=1000000.00 | quantity=50 | unit_cost=20000.00 | code=8934673100113 | 
+id=9 | supplier=Công ty CP Hàng tiêu dùng Masan | total=840000.00 | quantity=70 | unit_cost=12000.00 | code=8936079121415 | 
+id=8 | supplier=Công ty CP Hàng tiêu dùng Masan | total=420000.00 | quantity=15 | unit_cost=28000.00 | code=8934868133056 | 
+id=7 | supplier=Công ty CP Hàng tiêu dùng Masan | total=875000.00 | quantity=25 | unit_cost=35000.00 | code=8936017362052 | 
+id=6 | supplier=Công ty TNHH Nước Giải Khát Suntory PepsiCo | total=60000.00 | quantity=20 | unit_cost=3000.00 | code=8935001711049 | 
+id=5 | supplier=Công ty CP Hàng tiêu dùng Masan | total=3000000.00 | quantity=30 | unit_cost=100000.00 | code=8934563138165 | 
+id=4 | supplier=Công ty CP Hàng tiêu dùng Masan | total=450000.00 | quantity=30 | unit_cost=15000.00 | code=8935012501110 | 
+id=3 | supplier=Công ty CP Hàng tiêu dùng Masan | total=1000000.00 | quantity=100 | unit_cost=10000.00 | code=8938505071015 | 
+id=2 | supplier=Công ty CP Hàng tiêu dùng Masan | total=480000.00 | quantity=16 | unit_cost=30000.00 | code=8934707022183 | 
+id=1 | supplier=Công ty CP Sữa Việt Nam (Vinamilk) | total=500000.00 | quantity=20 | unit_cost=25000.00 | code=8934680021111 | 
