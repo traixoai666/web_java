@@ -1,8 +1,14 @@
-# Supermarket: sign-in with the required project stack
+# Supermarket: supermarket management system with AI
 
-Vue 3 + Vite frontend, Java 17+ Spring Boot REST backend, Spring Security JWT, Spring Data JPA/Hibernate, PostgreSQL and Flyway. The completed feature is sign-in/sign-out. The normalized schema and JPA entities also cover products, SKUs, warehouses, inventory, invoices, invoice lines, employees and customers.
+Vue 3 + Vite frontend, Java 17+ Spring Boot REST backend, Spring Security JWT, Spring Data JPA/Hibernate, PostgreSQL and Flyway. Implemented features:
 
-See [architecture and requirement coverage](docs/architecture.md) for the ER diagram, role permissions, concurrency design and remaining POS/payment modules.
+- **Accounts:** sign-in/sign-out, 12-hour shift session, four-digit PIN screen lock, password reset by email OTP or manager approval, and three roles (STAFF, MANAGER, ADMIN).
+- **POS:** cashier shifts with cash reconciliation, barcode lookup, held drafts, discounts, VAT, loyalty points, and cash or VietQR payment.
+- **Catalog and stock:** categories, products, SKUs, suppliers, multiple warehouses, imports, transfers and low-stock thresholds.
+- **Reports and AI:** revenue summary, CSV export, 7-day demand forecast, transfer suggestions, delivery-receipt reading, product recognition and a data assistant.
+- **Audit log** of sensitive operations.
+
+See [architecture and requirement coverage](docs/architecture.md) for the ER diagram, role permissions, concurrency design and module list.
 
 ## Prerequisites
 
@@ -96,17 +102,26 @@ For frontend development, keep the backend on port 8080 and run `npm.cmd run dev
 | POST | `/api/auth/login` | JSON `{ "accountName": "admin", "password": "your-password" }`; 200 returns `{accessToken, tokenType, expiresIn, user}` |
 | GET | `/api/auth/me` | Bearer token required; returns `{accountName, fullName, roles}` |
 | POST | `/api/auth/logout` | Bearer token required; revokes token and returns 204 |
+| POST | `/api/auth/refresh` | `MC_SHIFT` cookie and `X-Requested-With: MarketChain` header required; issues a new access token |
+| PUT, POST | `/api/auth/pin`, `/api/auth/unlock-pin` | Bearer token required; sets the PIN and unlocks the screen |
+| POST | `/api/auth/password-otp/send`, `/api/auth/password-otp/verify` | Public; password reset by email OTP |
 | POST | `/api/auth/change-password` | Bearer token required; changes password and invalidates prior JWTs |
 | POST | `/api/auth/password-requests` | Public; creates a password reset request verified against employee code and full name |
 | GET/POST | `/api/pos/skus`, `/api/pos/invoices`, `/api/pos/invoices/{id}/pay` | POS barcode lookup, invoice creation, cash/VietQR transfer completion |
 | POST | `/api/pos/ai/recognize-product` | Multipart image upload for Mistral Pixtral / Groq / Ollama Vision product recognition |
+| GET/POST | `/api/pos/shifts`, `/api/pos/shifts/open`, `/api/pos/shifts/{id}/close` | Cashier shifts and cash reconciliation |
+| GET/POST | `/api/pos/customers` | Loyalty members |
+| POST | `/api/payments/webhook` | HMAC-signed bank transfer notification |
+| GET/POST | `/api/management/transfers`, `/api/management/warehouses` | Warehouses and stock transfers |
+| GET/POST | `/api/management/receipt-ingestions` | AI-read delivery receipts awaiting approval or rejection |
+| GET | `/api/admin/audit-logs` | Audit log (ADMIN) |
 | GET/POST | `/api/management/categories`, `/api/management/products`, `/api/management/imports` | Catalog, pricing, inventory and stock import management |
 | GET/POST | `/api/management/reports/summary`, `/api/management/reports/forecast`, `/api/management/ai/chat` | Revenue KPIs, 4-week WMA demand forecasting and AI data assistant |
 | GET/POST | `/api/management/accounts`, `/api/management/password-requests` | Role-scoped account creation and password-request approval (`MANAGER` → `STAFF`, `ADMIN` → all) |
 
 Set `GROQ_API_KEY` (fast text analytics) and/or `MISTRAL_API_KEY` (Pixtral vision + text) in `code/.env` or the environment to enable live cloud AI responses with automatic failover and rate-limit queuing; when unset, receipt ingestion uses local Ollama (`qwen2.5vl:3b`) / heuristic fallback and the analytics assistant automatically uses the built-in local analytics engine.
 
-Malformed input returns 400; incorrect credentials return 401. Missing, expired, tampered or revoked tokens return 401; insufficient role permissions return 403. No password hashes are returned by the API. JWTs expire after 15 minutes and remain in browser memory only: reloading requires a new login. Forgot password currently provides administrator guidance.
+Malformed input returns 400; incorrect credentials return 401. Missing, expired, tampered or revoked tokens return 401; insufficient role permissions return 403. No password hashes are returned by the API. JWTs expire after 15 minutes and remain in browser memory only. The HttpOnly `MC_SHIFT` cookie (12 hours by default) restores the session after a reload. Forgot password supports email OTP (requires an SMTP server; `compose.yaml` includes MailHog) or a request approved by a manager or administrator. Five consecutive wrong passwords lock sign-in for that account for 15 minutes.
 
 ## Database queries
 
@@ -131,8 +146,8 @@ cd ../backend
 mvn test
 ```
 
-Backend tests cover ORM authentication, invalid credentials, malformed input, disabled accounts, JWT expiry/tampering, role permissions, role changes, logout revocation and competing stock updates. H2 tests do not replace a real PostgreSQL smoke test. With PostgreSQL running, verify successful and failed login, `/api/auth/me`, logout and rejection of the revoked token.
+Backend tests cover ORM authentication, invalid credentials, malformed input, disabled accounts, JWT expiry/tampering, role permissions, role changes, logout revocation, competing stock updates, shift sessions, PIN and OTP, POS limits and access control, loyalty points, QR webhooks, stock transfers, AI failover and receipt ingestion. H2 tests do not replace a real PostgreSQL smoke test. With PostgreSQL running, verify successful and failed login, `/api/auth/me`, logout and rejection of the revoked token.
 
 If Java and Maven are unavailable, optional `scripts/setup-local-java.ps1` downloads a portable JDK 21 and Maven into the ignored `.tools` directory without changing your system installation. Run `scripts/test-backend.ps1` afterward to test with that toolchain. Downloads require internet access.
 
-Use HTTPS and login throttling when deploying. Database credentials, JWT secret and any future merchant secrets belong outside source control.
+When deploying, use HTTPS with `COOKIE_SECURE=true`, set your own `JWT_SECRET` and `PAYMENT_WEBHOOK_SECRET`, and set `PAYMENT_SANDBOX_ENABLED=false`. Keep these secrets and the database credentials outside source control.
