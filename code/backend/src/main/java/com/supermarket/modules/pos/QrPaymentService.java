@@ -34,6 +34,7 @@ public class QrPaymentService {
 
     private final PaymentAttemptRepository attempts;
     private final InvoiceRepository invoices;
+    private final PaymentRepository payments;
     private final PosService posService;
     private final AuditService audit;
     private final ObjectMapper json;
@@ -41,14 +42,14 @@ public class QrPaymentService {
     private final String webhookSecret;
     private final boolean sandboxEnabled;
 
-    public QrPaymentService(PaymentAttemptRepository attempts, InvoiceRepository invoices,
+    public QrPaymentService(PaymentAttemptRepository attempts, InvoiceRepository invoices, PaymentRepository payments,
                             PosService posService, AuditService audit, ObjectMapper json,
                             PlatformTransactionManager txManager,
                             @Value("${app.payment.webhook-secret:marketchain-local-hmac-secret-2026}") String webhookSecret,
                             @Value("${app.payment.sandbox-enabled:true}") boolean sandboxEnabled) {
         if (webhookSecret == null || webhookSecret.isBlank())
             throw new IllegalArgumentException("PAYMENT_WEBHOOK_SECRET must not be blank");
-        this.attempts = attempts; this.invoices = invoices;
+        this.attempts = attempts; this.invoices = invoices; this.payments = payments;
         this.posService = posService; this.audit = audit; this.json = json;
         this.tx = new TransactionTemplate(txManager);
         this.webhookSecret = webhookSecret;
@@ -94,7 +95,8 @@ public class QrPaymentService {
 
     /**
      * Xác thực chữ ký HMAC-SHA256 bằng MessageDigest.isEqual trước khi mở giao dịch CSDL.
-     * Gọi lặp cùng một mã đơn đã PAID sẽ trả 200 OK {"status": "ALREADY_PROCESSED"} mà không trừ kho lần hai.
+     * Gọi lặp cùng một giao dịch đã ghi nhận sẽ trả 200 OK {"status": "ALREADY_PROCESSED"} mà không trừ kho lần hai.
+     * Tiền về cho đơn đã thu bằng cách khác, hoặc cho lượt QR đã hủy, được ghi audit PAYMENT_REFUND_NEEDED để hoàn tiền.
      */
     public WebhookResponse handleWebhook(byte[] rawBody, String signatureHeader) {
         verifySignatureOrThrow(rawBody, signatureHeader);
@@ -107,15 +109,23 @@ public class QrPaymentService {
         if (payload == null || payload.merchantOrderRef() == null || payload.merchantOrderRef().isBlank())
             throw ApiException.badRequest("Thiếu mã đơn thanh toán merchantOrderRef.");
 
-        return tx.execute(status -> {
+        var response = tx.execute(status -> {
             var attempt = attempts.findWithInvoiceByMerchantOrderRef(payload.merchantOrderRef().trim())
                     .orElseThrow(() -> ApiException.notFound("Không tìm thấy mã giao dịch QR."));
             var invoice = attempt.invoice;
+            String txRef = payload.transactionId() != null && !payload.transactionId().isBlank()
+                    ? payload.transactionId().trim() : attempt.merchantOrderRef;
             if (attempt.status == PaymentAttempt.Status.PAID || invoice.status == Invoice.Status.PAID) {
-                return new WebhookResponse("ALREADY_PROCESSED", attempt.merchantOrderRef, invoice.id, attempt.amount);
+                boolean replay = attempt.status == PaymentAttempt.Status.PAID && payments.findByInvoiceId(invoice.id)
+                        .map(p -> txRef.equals(p.transferRef)).orElse(false);
+                if (!replay) recordRefundNeeded(attempt, payload.amount(), txRef);
+                return new WebhookResponse(replay ? "ALREADY_PROCESSED" : "REFUND_REQUIRED",
+                        attempt.merchantOrderRef, invoice.id, attempt.amount);
             }
             if (attempt.status != PaymentAttempt.Status.PENDING) {
-                throw ApiException.conflict("Lượt thanh toán QR đã bị hủy hoặc hết hạn.");
+                // Trả kết quả ra ngoài rồi mới báo 409, để dòng audit không bị rollback theo.
+                recordRefundNeeded(attempt, payload.amount(), txRef);
+                return new WebhookResponse("CANCELLED", attempt.merchantOrderRef, invoice.id, attempt.amount);
             }
             if (payload.amount() == null
                     || payload.amount().compareTo(attempt.amount) != 0
@@ -123,8 +133,6 @@ public class QrPaymentService {
                 throw ApiException.badRequest("Số tiền đối soát không khớp với hóa đơn.");
             }
 
-            String txRef = payload.transactionId() != null && !payload.transactionId().isBlank()
-                    ? payload.transactionId().trim() : attempt.merchantOrderRef;
             posService.settleInvoice(invoice, Payment.Method.TRANSFER, invoice.total, txRef);
             attempt.status = PaymentAttempt.Status.PAID;
             attempt.paidAt = Instant.now();
@@ -135,6 +143,16 @@ public class QrPaymentService {
                             + " (" + attempt.amount.toPlainString() + " VND)");
             return new WebhookResponse("PAID", attempt.merchantOrderRef, invoice.id, attempt.amount);
         });
+        if (response != null && "CANCELLED".equals(response.status()))
+            throw ApiException.conflict("Lượt thanh toán QR đã bị hủy hoặc hết hạn.");
+        return response;
+    }
+
+    private void recordRefundNeeded(PaymentAttempt attempt, BigDecimal amount, String txRef) {
+        audit.recordOnce(AuditService.SYSTEM, "PAYMENT_REFUND_NEEDED", "PAYMENT_ATTEMPT",
+                attempt.merchantOrderRef + ":" + txRef,
+                "Cần đối chiếu và hoàn tiền: " + (amount == null ? "?" : amount.toPlainString()) + " VND, giao dịch " + txRef
+                        + " về cho " + PosService.code(attempt.invoice.id) + " nhưng đơn đã thu tiền hoặc mã QR đã hủy");
     }
 
     /** Sandbox Simulator cho demo/chấm bài offline: tự ký HMAC thật và đẩy qua cùng luồng handleWebhook. */
@@ -143,6 +161,7 @@ public class QrPaymentService {
             throw ApiException.forbidden("Chế độ mô phỏng Webhook Sandbox đang tắt.");
         var attempt = tx.execute(s -> attempts.findWithInvoiceByMerchantOrderRef(merchantOrderRef == null ? "" : merchantOrderRef.trim())
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy mã giao dịch QR.")));
+        tx.executeWithoutResult(s -> posService.assertInvoiceAccess(actorName, attempt.invoice));
         try {
             var bodyMap = new LinkedHashMap<String, Object>();
             bodyMap.put("merchantOrderRef", attempt.merchantOrderRef);

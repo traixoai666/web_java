@@ -180,7 +180,9 @@ class ZeroTouchReceiptIngestionTest {
         Files.write(droppedFile, receiptBytes);
 
         // Chờ WatchService tự động bắt tệp, tạo phiếu DRAFT và phát sự kiện RECEIPT_PARSED qua SseHub
-        waitUntil(() -> ingestions.count() == 1 && !Files.exists(droppedFile), 5000);
+        // (sự kiện được phát sau khi phiếu đã ghi vào CSDL nên phải chờ cả hai, tránh lỗi ngẫu nhiên)
+        waitUntil(() -> ingestions.count() == 1 && !Files.exists(droppedFile)
+                && sseHub.recentEvents().stream().anyMatch(e -> e.event().equals("RECEIPT_PARSED")), 5000);
         assertTrue(sseHub.recentEvents().stream().anyMatch(e -> e.event().equals("RECEIPT_PARSED")),
                 "SseHub phải phát sự kiện RECEIPT_PARSED");
 

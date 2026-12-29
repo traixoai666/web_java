@@ -19,7 +19,7 @@ flowchart TD
 flowchart TD
     S["Thu ngân quét mã vạch hoặc chụp ảnh sản phẩm"] --> M{"Quét được mã vạch?"}
     M -- "Có" --> L["Tra cứu GET /api/pos/skus/by-code/{code}"]
-    M -- "Mã mờ / Không tem" --> AI["Gửi ảnh lên POST /api/pos/ai/recognize-product (Gemini Vision)"]
+    M -- "Mã mờ / Không tem" --> AI["Gửi ảnh lên POST /api/pos/ai/recognize-product (Mistral / Groq / Ollama)"]
     AI --> L2["Chọn SKU từ top 3 gợi ý"]
     L --> C["Cộng số lượng vào giỏ hàng & tính tổng tiền"]
     L2 --> C

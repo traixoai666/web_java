@@ -80,7 +80,8 @@ public class AuthService {
 
     public record UserResponse(String accountName, String fullName, List<String> roles, String email,
                                Long warehouseId, String warehouseName, boolean hasPin, int idleLockMinutes) {}
-    public record LoginResponse(String accessToken, String tokenType, long expiresIn, UserResponse user) {}
+    public record LoginResponse(String accessToken, String tokenType, long expiresIn, UserResponse user,
+                                boolean screenLocked) {}
     /** Kết quả đăng nhập: thân JSON trả về và cookie phiên ca đặt qua header Set-Cookie. */
     public record LoginResult(LoginResponse body, ResponseCookie shiftCookie) {}
     public record UnlockResult(boolean unlocked, int remainingAttempts, boolean forceLogout) {}
@@ -105,7 +106,7 @@ public class AuthService {
         loginFailures.remove(key);
         var account = accounts.findByAccountName(verified.getName()).orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
         pinFailures.remove(account.accountName);
-        return new LoginResult(response(account), openShiftSession(account));
+        return new LoginResult(response(account, false), openShiftSession(account));
     }
 
     private void recordLoginFailure(String key, Instant now) {
@@ -122,7 +123,7 @@ public class AuthService {
     @Transactional(readOnly = true)
     public LoginResponse refresh(String cookieValue) {
         var session = validSession(cookieValue);
-        return response(session.account);
+        return response(session.account, session.screenLocked);
     }
 
     @Transactional(readOnly = true)
@@ -134,9 +135,17 @@ public class AuthService {
     @Transactional
     public void logout(Jwt jwt, String cookieValue) {
         revoked.save(new RevokedToken(jwt.getId(), jwt.getExpiresAt()));
-        parseCookie(cookieValue).flatMap(parts -> shiftSessions.findWithAccountById(parts[0]))
-                .filter(s -> s.account.accountName.equals(jwt.getSubject()))
-                .ifPresent(s -> s.revoked = true);
+        ownSession(jwt, cookieValue).ifPresent(s -> s.revoked = true);
+    }
+
+    private java.util.Optional<ShiftSession> ownSession(Jwt jwt, String cookieValue) {
+        return parseCookie(cookieValue).flatMap(parts -> shiftSessions.findWithAccountById(parts[0]))
+                .filter(s -> s.account.accountName.equals(jwt.getSubject()));
+    }
+
+    @Transactional
+    public void lockScreen(Jwt jwt, String cookieValue) {
+        ownSession(jwt, cookieValue).ifPresent(s -> s.screenLocked = true);
     }
 
     public ResponseCookie clearedShiftCookie() {
@@ -163,12 +172,13 @@ public class AuthService {
      * Sai {@value #MAX_PIN_FAILURES} lần liên tiếp: thu hồi JWT đang dùng và mọi phiên ca của tài khoản.
      */
     @Transactional
-    public UnlockResult unlockPin(Jwt jwt, String pinCode) {
+    public UnlockResult unlockPin(Jwt jwt, String cookieValue, String pinCode) {
         var account = accounts.findByAccountName(jwt.getSubject()).orElseThrow(() -> ApiException.forbidden("Tài khoản không tồn tại."));
         boolean ok = pinCode != null && !pinCode.isEmpty() && pinCode.length() <= 72
                 && passwords.matches(pinCode, account.pinHash != null ? account.pinHash : account.passwordHash);
         if (ok) {
             pinFailures.remove(account.accountName);
+            ownSession(jwt, cookieValue).ifPresent(s -> s.screenLocked = false);
             return new UnlockResult(true, MAX_PIN_FAILURES, false);
         }
         int failures = pinFailures.merge(account.accountName, 1, Integer::sum);
@@ -197,14 +207,14 @@ public class AuthService {
 
     // ---- Nội bộ ----
 
-    private LoginResponse response(Account account) {
+    private LoginResponse response(Account account, boolean screenLocked) {
         var now = Instant.now();
         var claims = JwtClaimsSet.builder().issuer(issuer).subject(account.accountName)
                 .issuedAt(now).expiresAt(now.plusSeconds(lifetime)).id(UUID.randomUUID().toString())
                 .claim("roles", List.of(account.role.name()))
                 .claim("accountVersion", String.valueOf(account.version)).build();
         var token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims));
-        return new LoginResponse(token.getTokenValue(), "Bearer", lifetime, user(account));
+        return new LoginResponse(token.getTokenValue(), "Bearer", lifetime, user(account), screenLocked);
     }
 
     private UserResponse user(Account account) {

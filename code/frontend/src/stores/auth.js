@@ -9,6 +9,7 @@ const ROLE_LABELS = {
 
 const REFRESH_INTERVAL_MS = 12 * 60 * 1000; // 12 phút (JWT sống 15 phút, phiên ca sống 12 tiếng)
 const SHIFT_DURATION_MS = 12 * 60 * 60 * 1000;
+const LOCK_KEY = 'mc-screen-locked'; // dự phòng khi yêu cầu khóa chưa kịp tới máy chủ
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null);
@@ -65,7 +66,6 @@ export const useAuthStore = defineStore('auth', () => {
   function startTimers() {
     stopTimers();
     attachActivityListeners();
-    lastActivityAt = Date.now();
 
     refreshTimer = setInterval(() => {
       if (isAuthenticated.value) {
@@ -77,7 +77,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (!isAuthenticated.value || pinLocked.value) return;
       const mins = idleLockMinutes.value;
       if (mins > 0 && Date.now() - lastActivityAt >= mins * 60_000) {
-        pinLocked.value = true;
+        lockWithPin();
       }
     }, 10_000);
 
@@ -98,17 +98,21 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken.value = null;
     user.value = null;
     pinLocked.value = false;
+    sessionStorage.removeItem(LOCK_KEY);
     shiftExpiresAt.value = 0;
     stopTimers();
     authMessage.value = message;
   }
 
   function setSession(data, preserveShiftClock = false) {
+    // Chỉ bật khóa ở đây; mở khóa luôn phải qua unlockScreen() sau khi máy chủ xác nhận PIN.
+    if (data.screenLocked) pinLocked.value = true;
     accessToken.value = data.accessToken;
     user.value = data.user;
     authMessage.value = '';
     if (!preserveShiftClock || !shiftExpiresAt.value) {
       shiftExpiresAt.value = Date.now() + SHIFT_DURATION_MS;
+      lastActivityAt = Date.now(); // làm mới JWT định kỳ không tính là thao tác của người dùng
     }
     startTimers();
   }
@@ -140,7 +144,9 @@ export const useAuthStore = defineStore('auth', () => {
   async function bootstrapSession() {
     bootstrapping.value = true;
     try {
-      await refreshSession();
+      if (sessionStorage.getItem(LOCK_KEY)) pinLocked.value = true;
+      const restored = await refreshSession();
+      if (!restored) clearSession();
     } finally {
       bootstrapping.value = false;
     }
@@ -163,10 +169,18 @@ export const useAuthStore = defineStore('auth', () => {
   function lockWithPin() {
     if (!isAuthenticated.value) return;
     pinLocked.value = true;
+    sessionStorage.setItem(LOCK_KEY, '1');
+    fetch('/api/auth/lock', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { Authorization: `Bearer ${accessToken.value}` },
+    }).catch(() => {});
   }
 
   function unlockScreen() {
     pinLocked.value = false;
+    sessionStorage.removeItem(LOCK_KEY);
     lastActivityAt = Date.now();
   }
 

@@ -47,7 +47,12 @@ public class ReceiptVisionExtractor {
         this.json = json;
     }
 
-    public record ExtractedLine(String codeHint, String rawName, int quantity, BigDecimal unitCost) {}
+    /** guess = true: chưa đọc được ảnh, dòng này chỉ là gợi ý theo tên tệp nên không bao giờ có độ tin cậy cao. */
+    public record ExtractedLine(String codeHint, String rawName, int quantity, BigDecimal unitCost, boolean guess) {
+        public ExtractedLine(String codeHint, String rawName, int quantity, BigDecimal unitCost) {
+            this(codeHint, rawName, quantity, unitCost, false);
+        }
+    }
     public record ExtractedReceipt(String engineUsed, String supplierName, List<ExtractedLine> lines, String note) {}
 
     public ExtractedReceipt extract(Path imageFile, String originalFileName, byte[] bytes,
@@ -183,14 +188,11 @@ public class ReceiptVisionExtractor {
             String fullName = (s.product.name + " " + s.variant).trim();
             if (normFile.contains(normalize(s.code)) || tokenOverlap(normFile, normalize(s.product.name)) >= 0.5) {
                 BigDecimal estCost = s.unitPrice.multiply(new BigDecimal("0.80")).setScale(0, RoundingMode.HALF_UP);
-                fallbackLines.add(new ExtractedLine(s.code, fullName, 10, estCost));
+                fallbackLines.add(new ExtractedLine(s.code, fullName, 10, estCost, true));
             }
         }
-        if (fallbackLines.isEmpty() && !catalogSkus.isEmpty()) {
-            var first = catalogSkus.get(0);
-            BigDecimal estCost = first.unitPrice.multiply(new BigDecimal("0.80")).setScale(0, RoundingMode.HALF_UP);
-            fallbackLines.add(new ExtractedLine(null,
-                    "Mặt hàng trên ảnh " + fileName + " (gợi ý: " + first.product.name + ")", 10, estCost));
+        if (fallbackLines.isEmpty()) {
+            fallbackLines.add(new ExtractedLine(null, "Chưa đọc được mặt hàng từ ảnh " + fileName, 1, BigDecimal.ZERO, true));
         }
         String note = "Chưa cấu hình MISTRAL_API_KEY hoặc bật Ollama Qwen2.5-VL; đã tạo phiếu nháp để Quản lý đối chiếu ảnh và xác nhận trước khi duyệt.";
         return new ExtractedReceipt(ENGINE_HEURISTIC, supplier, fallbackLines, note);

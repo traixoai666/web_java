@@ -1,6 +1,6 @@
 # Thiết kế cơ sở dữ liệu (PostgreSQL + Flyway)
 
-Cơ sở dữ liệu được quản lý tự động bằng Flyway trong `code/backend/src/main/resources/db/migration/` (`V1__supermarket.sql` đến `V4__password_requests.sql`).
+Cơ sở dữ liệu được quản lý tự động bằng Flyway trong `code/backend/src/main/resources/db/migration/` (`V1__supermarket.sql` đến `V7`).
 
 ## Sơ đồ thực thể liên kết (ERD)
 
@@ -41,5 +41,11 @@ erDiagram
 | `customers` | V1 | Khách hàng (`full_name`, `phone`) |
 | `invoices`, `invoice_lines` | V1, V3 | Hoá đơn (`DRAFT/PAID/CANCELLED`, `total`, `paid_at`, `version`) và dòng hàng bán (`unit_price` lưu giá lịch sử lúc bán) |
 | `payments` | V3 | Thanh toán hoá đơn (`method` IN `CASH/TRANSFER`, `amount`, `received`, `change_amount`, `transfer_ref`) |
+| `shift_sessions`, `password_otps` | V6 | Phiên ca 12 giờ (lưu băm mã phiên, trạng thái khóa màn hình) và mã OTP đặt lại mật khẩu |
+| `pos_shifts` | V6 | Ca thu ngân và đối soát tiền mặt |
+| `payment_attempts` | V6 | Lượt thanh toán QR (`merchant_order_ref` UNIQUE) |
+| `stock_transfers`, `stock_transfer_lines` | V6 | Phiếu điều chuyển giữa hai kho khác nhau |
+| `receipt_ingestions`, `receipt_ingestion_lines` | V6 | Phiếu giao hàng đọc bằng AI, chờ duyệt (`file_sha256` UNIQUE) |
+| `audit_logs` | V6 | Nhật ký thao tác nhạy cảm |
 | `password_requests` | V4 | Yêu cầu cấp lại mật khẩu (`PENDING/APPROVED/REJECTED`, `account_id`, `handled_by`) |
 

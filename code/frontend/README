@@ -7,7 +7,7 @@
 - `api/http.js`: Hàm `apiFetch` tự động gắn header `Authorization: Bearer <token>` và định dạng tiền tệ VNĐ.
 - `router/index.js`: Định tuyến SPA và kiểm tra quyền truy cập từng màn hình.
 - `views/`:
-  - `PosView.vue`: Quét mã vạch, tìm kiếm mặt hàng, nhận diện ảnh bằng AI (Gemini Vision), gợi ý mua kèm, thanh toán tiền mặt / VietQR và phiếu in hoá đơn.
+  - `PosView.vue`: Quét mã vạch, tìm kiếm mặt hàng, nhận diện ảnh bằng AI (Mistral / Groq / Ollama), gợi ý mua kèm, thanh toán tiền mặt / VietQR và phiếu in hoá đơn.
   - `InvoicesView.vue`: Lịch sử và chi tiết hoá đơn.
   - `CatalogView.vue`: Quản lý danh mục, sản phẩm, mã vạch và cập nhật giá bán.
   - `StockView.vue`: Dự báo nhu cầu 7 ngày tới (WMA 4 tuần) và lập phiếu nhập kho.

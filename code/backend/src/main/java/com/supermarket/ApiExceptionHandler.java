@@ -3,10 +3,10 @@ package com.supermarket;
 import com.supermarket.common.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
@@ -29,8 +29,8 @@ public class ApiExceptionHandler {
     ResponseEntity<Map<String, String>> business(ApiException e) {
         return ResponseEntity.status(e.status).body(Map.of("message", e.getMessage()));
     }
-    // Hai giao dịch cùng sửa một bản ghi (ví dụ cùng trừ tồn kho): bên thua nhận 409 và thử lại.
-    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    // Hai giao dịch cùng sửa một bản ghi (lệch @Version, deadlock hoặc chờ khóa quá lâu): bên thua nhận 409 và thử lại.
+    @ExceptionHandler(ConcurrencyFailureException.class)
     ResponseEntity<Map<String, String>> conflict() {
         return ResponseEntity.status(409).body(Map.of("message", "Dữ liệu vừa được người khác cập nhật. Vui lòng thử lại."));
     }

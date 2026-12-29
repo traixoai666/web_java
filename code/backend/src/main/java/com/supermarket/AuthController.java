@@ -60,10 +60,19 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Ghi nhận màn hình đang khóa vào phiên ca để tải lại trang không vượt qua được bước nhập PIN. */
+    @PostMapping("/lock")
+    public ResponseEntity<Void> lock(@AuthenticationPrincipal Jwt jwt,
+                                     @CookieValue(value = AuthService.SHIFT_COOKIE, required = false) String shiftCookie) {
+        auth.lockScreen(jwt, shiftCookie);
+        return ResponseEntity.noContent().build();
+    }
+
     /** 200 khi đúng PIN; 401 khi sai, kèm số lần còn lại. forceLogout=true nghĩa là JWT và phiên ca đã bị thu hồi. */
     @PostMapping("/unlock-pin")
-    public ResponseEntity<Map<String, Object>> unlockPin(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UnlockRequest request) {
-        var result = auth.unlockPin(jwt, request.pinCode());
+    public ResponseEntity<Map<String, Object>> unlockPin(@AuthenticationPrincipal Jwt jwt,
+            @CookieValue(value = AuthService.SHIFT_COOKIE, required = false) String shiftCookie, @Valid @RequestBody UnlockRequest request) {
+        var result = auth.unlockPin(jwt, shiftCookie, request.pinCode());
         if (result.unlocked()) return ResponseEntity.ok(Map.of("unlocked", true));
         var builder = ResponseEntity.status(401);
         if (result.forceLogout()) builder.header(HttpHeaders.SET_COOKIE, auth.clearedShiftCookie().toString());

@@ -7,6 +7,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface SkuRepository extends JpaRepository<Sku, Long> {
+    // Entity dùng field public: product phải nạp sẵn, đọc field qua proxy sẽ ra null (tên) hoặc giá trị mặc định (active).
+    @Override
+    @EntityGraph(attributePaths = {"product", "product.category"})
+    Optional<Sku> findById(Long id);
+
     @EntityGraph(attributePaths = {"product", "product.category"})
     Optional<Sku> findByCode(String code);
 

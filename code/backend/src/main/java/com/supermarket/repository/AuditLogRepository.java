@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
+    boolean existsByActionTypeAndTargetRef(String actionType, String targetRef);
+
     /** Bộ lọc rỗng ("") nghĩa là không lọc; tránh tham số null mà PostgreSQL không suy ra được kiểu. */
     @Query("select a from AuditLog a where (:actor = '' or a.actorAccount = :actor) "
             + "and (:action = '' or a.actionType = :action) order by a.createdAt desc, a.id desc")

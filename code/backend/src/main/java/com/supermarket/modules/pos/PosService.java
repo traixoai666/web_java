@@ -2,6 +2,7 @@ package com.supermarket.modules.pos;
 
 import com.supermarket.common.ApiException;
 import com.supermarket.domain.*;
+import com.supermarket.modules.audit.AuditService;
 import com.supermarket.modules.stock.StockService;
 import com.supermarket.repository.*;
 import com.supermarket.service.InventoryService;
@@ -34,6 +35,7 @@ public class PosService {
     private final InventoryService inventoryService;
     private final StockService stock;
     private final PosShiftService shiftService;
+    private final AuditService audit;
     private final String bankId, accountNo, accountName;
     private final boolean sandboxEnabled;
     private final long earnUnitVnd, redeemPointVnd;
@@ -44,7 +46,7 @@ public class PosService {
                       PaymentAttemptRepository attempts, PosShiftRepository posShifts,
                       SkuRepository skus, AccountRepository accounts, CustomerRepository customers,
                       InventoryRepository inventory, InventoryService inventoryService,
-                      StockService stock, PosShiftService shiftService,
+                      StockService stock, PosShiftService shiftService, AuditService audit,
                       @Value("${app.payment.bank-id:}") String bankId,
                       @Value("${app.payment.account-no:}") String accountNo,
                       @Value("${app.payment.account-name:}") String accountName,
@@ -59,7 +61,7 @@ public class PosService {
         this.attempts = attempts; this.posShifts = posShifts;
         this.skus = skus; this.accounts = accounts; this.customers = customers;
         this.inventory = inventory; this.inventoryService = inventoryService;
-        this.stock = stock; this.shiftService = shiftService;
+        this.stock = stock; this.shiftService = shiftService; this.audit = audit;
         this.bankId = bankId; this.accountNo = accountNo; this.accountName = accountName;
         this.sandboxEnabled = sandboxEnabled;
         this.earnUnitVnd = Math.max(earnUnitVnd, 1L);
@@ -221,10 +223,8 @@ public class PosService {
                         + (sku.product.name + " " + sku.variant).trim() + " (còn " + available + ").");
             var line = new InvoiceLine();
             line.invoice = invoice;
-            line.sku = sku;
+            line.snapshot(sku);
             line.quantity = e.getValue();
-            line.unitPrice = sku.unitPrice;
-            line.vatRate = sku.vatRate;
             lines.save(line);
             savedLines.add(line);
             subtotal = subtotal.add(sku.unitPrice.multiply(BigDecimal.valueOf(e.getValue())));
@@ -298,6 +298,10 @@ public class PosService {
         if (invoice.status != Invoice.Status.DRAFT)
             throw ApiException.conflict("Hoá đơn đã được thanh toán hoặc đã huỷ.");
         if (in.method() == null) throw ApiException.badRequest("Chọn phương thức thanh toán.");
+        var actor = account(actorName);
+        // Chuyển khoản được xác nhận qua webhook; chỉ quản lý được xác nhận tay và phải để lại dấu vết.
+        if (in.method() == Payment.Method.TRANSFER && actor.role == Role.STAFF)
+            throw ApiException.forbidden("Thu ngân không được tự xác nhận chuyển khoản. Hãy tạo mã QR hoặc nhờ Quản lý.");
         var received = in.method() == Payment.Method.TRANSFER ? invoice.total : in.received();
         if (received == null || received.compareTo(invoice.total) < 0)
             throw ApiException.badRequest("Số tiền khách đưa chưa đủ.");
@@ -310,8 +314,22 @@ public class PosService {
         String ref = in.method() == Payment.Method.TRANSFER
                 ? (in.transferRef() != null && !in.transferRef().isBlank() ? in.transferRef().trim() : transferContent(invoiceReloaded))
                 : null;
+        assignReceivingShift(invoiceReloaded, actor);
         settleInvoice(invoiceReloaded, in.method(), received, ref);
+        if (in.method() == Payment.Method.TRANSFER)
+            audit.record(actorName, "TRANSFER_MANUAL_CONFIRM", "INVOICE", code(invoiceId),
+                    "Xác nhận chuyển khoản thủ công " + invoiceReloaded.total.toPlainString() + " VND, nội dung: " + ref);
         return view(invoiceReloaded);
+    }
+
+    /** Tiền thuộc ca của người đang thu (đơn nháp có thể được lập ở ca trước hoặc bởi thu ngân khác cùng cửa hàng). */
+    private void assignReceivingShift(Invoice invoice, Account actor) {
+        var current = shiftService.resolveActiveWarehouse(actor).shift();
+        if (current != null && invoice.warehouse != null && current.warehouse.id.equals(invoice.warehouse.id)) {
+            invoice.shift = current;
+        } else if (invoice.shift != null && invoice.shift.status == PosShift.Status.CLOSED) {
+            invoice.shift = null;
+        }
     }
 
     /**
@@ -323,7 +341,10 @@ public class PosService {
         if (invoice.status != Invoice.Status.DRAFT)
             throw ApiException.conflict("Hoá đơn đã được thanh toán hoặc đã huỷ.");
         var wh = invoice.warehouse != null ? invoice.warehouse : stock.storeWarehouse();
-        for (var line : lines.findByInvoiceIdOrderByIdAsc(invoice.id)) {
+        // Luôn khóa tồn kho theo thứ tự SKU để hai quầy bán cùng các mặt hàng không khóa chéo nhau.
+        var ordered = new ArrayList<>(lines.findByInvoiceIdOrderByIdAsc(invoice.id));
+        ordered.sort(Comparator.comparing((InvoiceLine l) -> l.sku.id));
+        for (var line : ordered) {
             var row = inventory.findByWarehouseIdAndSkuId(wh.id, line.sku.id)
                     .orElseThrow(() -> ApiException.conflict("Không đủ hàng: " + line.sku.product.name));
             try {
@@ -353,20 +374,28 @@ public class PosService {
         p.transferRef = transferRef;
         payments.save(p);
 
-        if (invoice.shift != null) {
-            posShifts.findById(invoice.shift.id).filter(s -> s.status == PosShift.Status.OPEN).ifPresent(s -> {
-                if (method == Payment.Method.CASH) {
-                    s.cashSales = s.cashSales.add(invoice.total);
-                    s.expectedCash = s.openingCash.add(s.cashSales);
-                } else {
-                    s.transferSales = s.transferSales.add(invoice.total);
-                }
-            });
-        }
-
         invoice.status = Invoice.Status.PAID;
         invoice.paidAt = Instant.now();
         invoices.flush();
+        if (invoice.shift != null) recordShiftSales(invoice, method);
+    }
+
+    private void recordShiftSales(Invoice invoice, Payment.Method method) {
+        long shiftId = invoice.shift.id;
+        posShifts.lockRow(shiftId);
+        boolean closed = posShifts.currentStatus(shiftId) == PosShift.Status.CLOSED;
+        var sales = payments.sumByShiftIdAndMethod(shiftId, method);
+        if (method == Payment.Method.TRANSFER) {
+            // Webhook có thể về sau khi kết ca: vẫn cộng vào số chuyển khoản của ca, tiền mặt đã kiểm đếm không đổi.
+            posShifts.updateTransferSales(shiftId, sales);
+            if (closed) audit.record(AuditService.SYSTEM, "SHIFT_LATE_TRANSFER", "POS_SHIFT", invoice.shift.code,
+                    "Chuyển khoản " + invoice.total.toPlainString() + " VND của " + code(invoice.id)
+                            + " về sau khi kết ca " + invoice.shift.code);
+        } else if (closed) {
+            throw ApiException.conflict("Ca làm việc vừa được kết. Vui lòng mở ca mới rồi thu tiền lại.");
+        } else {
+            posShifts.updateCashSales(shiftId, sales);
+        }
     }
 
     @Transactional
@@ -386,9 +415,15 @@ public class PosService {
         return view(accessibleInvoice(actorName, id));
     }
 
-    @Transactional(readOnly = true)
-    public List<InvoiceView> recent(int limit) {
-        return invoices.findRecent(PageRequest.of(0, Math.min(Math.max(limit, 1), 200))).stream().map(this::view).toList();
+    /** Thu ngân chỉ xem hóa đơn của cửa hàng mình đang làm việc, cùng quy tắc với assertInvoiceAccess. */
+    @Transactional
+    public List<InvoiceView> recent(String actorName, int limit) {
+        var actor = account(actorName);
+        var page = PageRequest.of(0, Math.min(Math.max(limit, 1), 200));
+        var rows = actor.role == Role.STAFF
+                ? invoices.findRecentForWarehouse(shiftService.resolveActiveWarehouse(actor).warehouse().id, page)
+                : invoices.findRecent(page);
+        return rows.stream().map(this::view).toList();
     }
 
     public record PaymentConfig(boolean qrEnabled, String bankId, String accountNo, String accountName,
@@ -417,8 +452,10 @@ public class PosService {
     }
 
     InvoiceView view(Invoice i) {
-        var lineViews = lines.findByInvoiceIdOrderByIdAsc(i.id).stream().map(l -> new LineView(l.sku.id, l.sku.code,
-                (l.sku.product.name + " " + l.sku.variant).trim(), l.sku.unit, l.quantity, l.unitPrice, l.vatRate,
+        var lineViews = lines.findByInvoiceIdOrderByIdAsc(i.id).stream().map(l -> new LineView(l.sku.id,
+                l.skuCode != null ? l.skuCode : l.sku.code,
+                l.itemName != null ? l.itemName : (l.sku.product.name + " " + l.sku.variant).trim(),
+                l.itemUnit != null ? l.itemUnit : l.sku.unit, l.quantity, l.unitPrice, l.vatRate,
                 l.unitPrice.multiply(BigDecimal.valueOf(l.quantity)))).toList();
         var payment = payments.findByInvoiceId(i.id)
                 .map(p -> new PaymentView(p.method, p.amount, p.received, p.changeAmount, p.transferRef)).orElse(null);

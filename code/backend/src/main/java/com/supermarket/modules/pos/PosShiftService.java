@@ -21,15 +21,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PosShiftService {
     private final PosShiftRepository shifts;
+    private final EmployeeRepository employees;
     private final WarehouseRepository warehouses;
     private final AccountRepository accounts;
     private final PaymentRepository payments;
     private final StockService stock;
     private final AuditService audit;
 
-    public PosShiftService(PosShiftRepository shifts, WarehouseRepository warehouses, AccountRepository accounts,
+    public PosShiftService(PosShiftRepository shifts, EmployeeRepository employees, WarehouseRepository warehouses, AccountRepository accounts,
                            PaymentRepository payments, StockService stock, AuditService audit) {
-        this.shifts = shifts; this.warehouses = warehouses; this.accounts = accounts;
+        this.shifts = shifts; this.employees = employees; this.warehouses = warehouses; this.accounts = accounts;
         this.payments = payments; this.stock = stock; this.audit = audit;
     }
 
@@ -58,14 +59,21 @@ public class PosShiftService {
                 .map(this::liveView);
     }
 
-    @Transactional(readOnly = true)
-    public List<ShiftView> recentShifts() {
-        return shifts.findRecent(PageRequest.of(0, 30)).stream().map(this::liveView).toList();
+    /** Thu ngân chỉ xem ca của cửa hàng mình đang làm việc; quản lý và quản trị xem toàn chuỗi. */
+    @Transactional
+    public List<ShiftView> recentShifts(String accountName) {
+        var actor = account(accountName);
+        var page = PageRequest.of(0, 30);
+        var rows = actor.role == Role.STAFF
+                ? shifts.findRecentForWarehouse(resolveActiveWarehouse(actor).warehouse().id, page)
+                : shifts.findRecent(page);
+        return rows.stream().map(this::liveView).toList();
     }
 
     @Transactional
     public ShiftView openShift(String accountName, OpenShiftInput in) {
         var actor = account(accountName);
+        employees.lockRow(actor.employee.id);
         if (shifts.findFirstByEmployeeIdAndStatusOrderByOpenedAtDesc(actor.employee.id, PosShift.Status.OPEN).isPresent())
             throw ApiException.conflict("Bạn đang có một ca làm việc chưa kết ca.");
         var opening = in.openingCash() == null ? BigDecimal.ZERO : in.openingCash();
@@ -107,6 +115,7 @@ public class PosShiftService {
     @Transactional
     public ShiftView closeShift(String accountName, long shiftId, CloseShiftInput in) {
         var actor = account(accountName);
+        shifts.lockRow(shiftId);
         var s = shifts.findWithDetailsById(shiftId).orElseThrow(() -> ApiException.notFound("Không tìm thấy ca làm việc."));
         if (s.status != PosShift.Status.OPEN) throw ApiException.conflict("Ca làm việc này đã được kết ca trước đó.");
         boolean owner = s.employee.id.equals(actor.employee.id);

@@ -12,4 +12,18 @@ public class InvoiceLine {
     @Column(name = "unit_price", nullable = false, precision = 19, scale = 2) public BigDecimal unitPrice;
     /** Thuế suất GTGT chụp lại tại thời điểm bán. */
     @Column(name = "vat_rate", nullable = false) public int vatRate = 8;
+    /** Mã, tên và đơn vị chụp lại khi lập đơn: đổi tên hàng về sau không làm đổi hóa đơn cũ. */
+    @Column(name = "sku_code", length = 64) public String skuCode;
+    @Column(name = "item_name", length = 281) public String itemName;
+    @Column(name = "item_unit", length = 32) public String itemUnit;
+
+    /** Gắn mặt hàng và chụp lại thông tin tại thời điểm lập đơn (sku.product phải được nạp sẵn). */
+    public void snapshot(Sku s) {
+        sku = s;
+        unitPrice = s.unitPrice;
+        vatRate = s.vatRate;
+        skuCode = s.code;
+        itemName = (s.product.name + " " + s.variant).trim();
+        itemUnit = s.unit;
+    }
 }

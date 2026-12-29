@@ -270,7 +270,10 @@ public class ReceiptIngestionService {
         int reviewNeededCount = 0;
 
         for (var el : extracted.lines()) {
-            var match = matchSku(el.codeHint(), el.rawName(), activeSkus);
+            var match = el.guess() && el.codeHint() == null
+                    ? new SkuMatch(null, ReceiptIngestionLine.Confidence.LOW)
+                    : matchSku(el.codeHint(), el.rawName(), activeSkus);
+            if (el.guess()) match = new SkuMatch(match.sku(), ReceiptIngestionLine.Confidence.LOW);
             var line = new ReceiptIngestionLine();
             line.ingestion = ing;
             line.rawName = truncate(el.rawName() == null || el.rawName().isBlank() ? "Mặt hàng chưa rõ tên" : el.rawName(), 255);
@@ -293,11 +296,14 @@ public class ReceiptIngestionService {
             if (match.sku() == null) {
                 reviewNeededCount++;
                 warnings.add("Chưa khớp tự động mã SKU, cần chọn mặt hàng.");
+            } else if (el.guess()) {
+                reviewNeededCount++;
+                warnings.add("Chưa đọc được ảnh, mặt hàng gợi ý theo tên tệp. Số lượng và đơn giá là số tạm, cần nhập lại.");
             } else if (match.confidence() == ReceiptIngestionLine.Confidence.LOW) {
                 reviewNeededCount++;
                 warnings.add("Khớp mờ theo tên, cần kiểm tra lại mã SKU.");
             }
-            if (prevCost != null && unitCost.compareTo(prevCost) > 0) {
+            if (!el.guess() && prevCost != null && unitCost.compareTo(prevCost) > 0) {
                 priceIncreaseCount++;
                 warnings.add("Giá nhập tăng từ " + prevCost.toPlainString() + " lên " + unitCost.toPlainString() + " VND.");
             }
