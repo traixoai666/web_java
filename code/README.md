@@ -111,7 +111,8 @@ For frontend development, keep the backend on port 8080 and run `npm.cmd run dev
 | POST | `/api/pos/ai/recognize-product` | Multipart image upload for Mistral Pixtral / Groq / Ollama Vision product recognition |
 | GET/POST | `/api/pos/shifts`, `/api/pos/shifts/open`, `/api/pos/shifts/{id}/close` | Cashier shifts and cash reconciliation |
 | GET/POST | `/api/pos/customers` | Loyalty members |
-| POST | `/api/payments/webhook` | HMAC-signed bank transfer notification |
+| POST | `/api/payments/webhook` | HMAC-signed bank transfer notification. Cashiers cannot confirm a transfer by hand; managers can, and it is audited |
+| POST | `/api/auth/lock` | Bearer token required; keeps the screen locked across reloads until the PIN is entered |
 | GET/POST | `/api/management/transfers`, `/api/management/warehouses` | Warehouses and stock transfers |
 | GET/POST | `/api/management/receipt-ingestions` | AI-read delivery receipts awaiting approval or rejection |
 | GET | `/api/admin/audit-logs` | Audit log (ADMIN) |

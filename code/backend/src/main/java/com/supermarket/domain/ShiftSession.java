@@ -13,4 +13,6 @@ public class ShiftSession {
     @Column(name = "created_at", nullable = false) public Instant createdAt = Instant.now();
     @Column(name = "expires_at", nullable = false) public Instant expiresAt;
     @Column(nullable = false) public boolean revoked;
+    /** Màn hình đang khóa: tải lại trang vẫn phải nhập PIN. */
+    @Column(name = "screen_locked", nullable = false) public boolean screenLocked;
 }

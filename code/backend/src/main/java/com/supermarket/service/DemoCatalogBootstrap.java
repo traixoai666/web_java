@@ -130,8 +130,7 @@ public class DemoCatalogBootstrap implements ApplicationRunner {
         invoices.save(inv);
         var total = BigDecimal.ZERO;
         for (int i = 0; i < items.length; i++) {
-            var l = new InvoiceLine(); l.invoice = inv; l.sku = items[i]; l.quantity = qtys[i];
-            l.unitPrice = items[i].unitPrice; l.vatRate = items[i].vatRate;
+            var l = new InvoiceLine(); l.invoice = inv; l.snapshot(items[i]); l.quantity = qtys[i];
             lines.save(l);
             total = total.add(l.unitPrice.multiply(BigDecimal.valueOf(qtys[i])));
         }

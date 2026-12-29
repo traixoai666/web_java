@@ -72,7 +72,8 @@ public class ReportService {
         }
         var low = stock.lowStock(warehouseId);
         return new Summary(sum(todayList), todayList.size(), sum(weekList), weekList.size(),
-                sum(monthList), monthList.size(), skus.count(), low.size(),
+                sum(monthList), monthList.size(), skus.count(),
+                low.stream().map(StockService.InventoryView::skuId).distinct().count(),
                 daily, topProducts(days, 10, warehouseId), low);
     }
 

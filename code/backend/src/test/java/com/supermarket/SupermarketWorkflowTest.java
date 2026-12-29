@@ -126,8 +126,14 @@ class SupermarketWorkflowTest {
                 .andReturn().getResponse().getContentAsString();
         long invoiceId = json.readTree(invRes).get("id").asLong();
 
+        // Thu ngân không được tự xác nhận chuyển khoản; quản lý được xác nhận tay
         mvc.perform(post("/api/pos/invoices/" + invoiceId + "/pay")
                 .header("Authorization", "Bearer " + staff)
+                .contentType(APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("method", "TRANSFER", "received", 140000))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/pos/invoices/" + invoiceId + "/pay")
+                .header("Authorization", "Bearer " + manager)
                 .contentType(APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("method", "TRANSFER", "received", 140000))))
                 .andExpect(status().isOk())

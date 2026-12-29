@@ -46,6 +46,13 @@ public class AuditService {
         logs.save(a);
     }
 
+    /** Ghi log một lần cho mỗi cặp (hành động, đối tượng); bên ngoài gửi lặp thì bỏ qua. */
+    @Transactional
+    public void recordOnce(String actor, String actionType, String targetType, String targetRef, String summary) {
+        if (logs.existsByActionTypeAndTargetRef(actionType, truncate(targetRef, 100))) return;
+        record(actor, actionType, targetType, targetRef, summary);
+    }
+
     @Transactional(readOnly = true)
     public AuditPage search(String actor, String action, int page, int size) {
         int p = Math.max(page, 0);

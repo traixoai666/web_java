@@ -29,7 +29,9 @@ public class PosController {
     }
 
     @GetMapping("/shifts")
-    public List<PosShiftService.ShiftView> recentShifts() { return shifts.recentShifts(); }
+    public List<PosShiftService.ShiftView> recentShifts(@AuthenticationPrincipal Jwt jwt) {
+        return shifts.recentShifts(jwt.getSubject());
+    }
 
     @PostMapping("/shifts/open")
     public PosShiftService.ShiftView openShift(@AuthenticationPrincipal Jwt jwt,
@@ -100,8 +102,8 @@ public class PosController {
     }
 
     @GetMapping("/invoices")
-    public List<PosService.InvoiceView> recent(@RequestParam(defaultValue = "50") int limit) {
-        return service.recent(limit);
+    public List<PosService.InvoiceView> recent(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "50") int limit) {
+        return service.recent(jwt.getSubject(), limit);
     }
 
     @GetMapping("/payment-config")

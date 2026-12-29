@@ -22,6 +22,10 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     List<Invoice> findRecent(Pageable page);
 
     @EntityGraph(attributePaths = {"employee", "customer", "warehouse", "shift"})
+    @Query("select i from Invoice i where i.warehouse.id = :warehouseId order by i.createdAt desc")
+    List<Invoice> findRecentForWarehouse(@Param("warehouseId") Long warehouseId, Pageable page);
+
+    @EntityGraph(attributePaths = {"employee", "customer", "warehouse", "shift"})
     @Query("""
         select i from Invoice i
         where i.status = com.supermarket.domain.Invoice.Status.DRAFT
