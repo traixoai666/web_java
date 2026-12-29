@@ -15,7 +15,7 @@
   - `stock/`: Tồn kho, cảnh báo sắp hết hàng, phiếu nhập kho.
   - `pos/`: Hoá đơn bán hàng tại quầy, thanh toán tiền mặt và VietQR.
   - `report/`: Thống kê doanh thu, top bán chạy, gợi ý mua kèm và dự báo nhu cầu 7 ngày tới (WMA 4 tuần).
-  - `ai/`: `GeminiClient` và `AiService` (nhận diện ảnh sản phẩm bằng Gemini Vision & trợ lý hỏi đáp số liệu kinh doanh).
+  - `ai/`: `CloudAiClient` (Groq, Mistral), `OllamaClient` và `AiService` (nhận diện ảnh sản phẩm & trợ lý hỏi đáp số liệu kinh doanh).
 
 ## Chạy kiểm thử
 

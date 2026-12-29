@@ -52,16 +52,16 @@ sequenceDiagram
     participant FE as Màn hình Báo cáo (Vue)
     participant BE as AiController / AiService
     participant RP as ReportService
-    participant AI as Google Gemini API
+    participant AI as Groq / Mistral / Ollama
 
     Manager->>FE: Đặt câu hỏi doanh thu / tồn kho
     FE->>BE: POST /api/management/ai/chat
     BE->>RP: summary(14) + forecast()
     RP-->>BE: Số liệu doanh thu, tồn kho, WMA 4 tuần
-    alt Đã cấu hình GEMINI_API_KEY
-        BE->>AI: generateContent(systemSnapshot, question)
+    alt Có khóa Groq/Mistral hoặc Ollama đang chạy
+        BE->>AI: Số liệu hệ thống + câu hỏi
         AI-->>BE: Câu trả lời phân tích tiếng Việt
-    else Chưa cấu hình GEMINI_API_KEY
+    else Không dịch vụ nào phản hồi
         BE->>BE: Tổng hợp bằng bộ phân tích nội bộ (LOCAL)
     end
     BE-->>FE: {answer, mode}
